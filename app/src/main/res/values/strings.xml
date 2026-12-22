@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Root Tapper</string>
+    <string name="picker_progress">지점 %1$d 선택 중 · 완료</string>
+</resources>

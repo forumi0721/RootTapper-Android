@@ -5,8 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.net.Uri
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,12 +30,19 @@ import kr.stonecold.roottapper.service.TapperService
 import kr.stonecold.roottapper.ui.MainScreen
 import kr.stonecold.roottapper.ui.SettingsScreen
 import kr.stonecold.roottapper.ui.TestScreen
+import kr.stonecold.roottapper.ui.ImageTouchScreen
+import kr.stonecold.roottapper.model.TapConfig
 import kr.stonecold.template.ui.theme.AndroidTemplateTheme
 
 class MainActivity : ComponentActivity() {
     private lateinit var repository: TapConfigRepository
     private val hasOverlayPermissionState = mutableStateOf(false)
     private val showSettingsState = mutableStateOf(false)
+    private val imageUri = mutableStateOf<Uri?>(null)
+    private val imageConfig = mutableStateOf<TapConfig?>(null)
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        imageUri.value = uri
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -65,7 +74,18 @@ class MainActivity : ComponentActivity() {
                 var showSettings by showSettingsState
                 var showTest by remember { mutableStateOf(false) }
 
-                Scaffold(
+                val selectedImage by imageUri
+                BackHandler(enabled = selectedImage == null && (showSettings || showTest)) {
+                    if (showSettings) showSettings = false else showTest = false
+                }
+                if (selectedImage != null) {
+                    ImageTouchScreen(
+                        uri = selectedImage!!,
+                        config = imageConfig.value,
+                        onSave = { updated -> repository.updateConfig(updated); imageUri.value = null },
+                        onBack = { imageUri.value = null },
+                    )
+                } else Scaffold(
                     topBar = {
                         TopAppBar(
                             title = {
@@ -88,10 +108,17 @@ class MainActivity : ComponentActivity() {
                                     overlaySettingsLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
                                 }
                             },
+                            onPickImage = { updated ->
+                                imageConfig.value = updated
+                                imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
                             modifier = Modifier.padding(innerPadding),
                         )
                     } else if (showTest) {
-                        TestScreen(onBack = { showTest = false }, modifier = Modifier.padding(innerPadding))
+                        TestScreen(onBack = { showTest = false }, onPickImage = {
+                            imageConfig.value = null
+                            imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }, modifier = Modifier.padding(innerPadding))
                     } else {
                         MainScreen(
                             config = config,

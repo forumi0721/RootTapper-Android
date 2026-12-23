@@ -1,6 +1,7 @@
 package kr.stonecold.roottapper.data
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,7 +70,10 @@ class TapConfigRepository(context: Context) {
             profiles.put(JSONObject().put("id", profile.id).put("name", profile.name)
                 .put("count", profile.config.count).put("interval", profile.config.intervalMs).put("points", points))
         }
-        prefs.edit().putString("profiles", profiles.toString()).putString("selected_profile", state.selectedId).apply()
+        prefs.edit {
+            putString("profiles", profiles.toString())
+            putString("selected_profile", state.selectedId)
+        }
         publish(state)
     }
 

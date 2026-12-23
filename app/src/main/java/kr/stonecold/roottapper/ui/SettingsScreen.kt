@@ -32,6 +32,7 @@ fun SettingsScreen(
     onSave: (TapConfig) -> Unit,
     onBack: () -> Unit,
     onPick: (TapConfig) -> Unit,
+    onPickImage: (TapConfig) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var countText by remember(config.count) { mutableStateOf(config.count.toString()) }
@@ -87,6 +88,12 @@ fun SettingsScreen(
             enabled = countText.toIntOrNull() in 1..TapConfig.MAX_POINTS,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("화면에서 좌표 선택 (Pick)") }
+
+        OutlinedButton(
+            onClick = { onPickImage(editedConfig()) },
+            enabled = countText.toIntOrNull() in 1..TapConfig.MAX_POINTS,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("이미지에서 좌표 선택") }
 
         for (index in 0 until count) {
             while (xInputs.size <= index) {

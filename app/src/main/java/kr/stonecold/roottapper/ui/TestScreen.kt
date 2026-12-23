@@ -22,13 +22,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun TestScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun TestScreen(onBack: () -> Unit, onPickImage: () -> Unit, modifier: Modifier = Modifier) {
     var count by remember { mutableIntStateOf(0) }
     var position by remember { mutableStateOf<Offset?>(null) }
     val color = MaterialTheme.colorScheme.primary
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("화면을 터치하거나 플로팅 버튼으로 자동 터치를 재개하세요. 터치 횟수: $count")
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("뒤로") }
+        OutlinedButton(onClick = onPickImage, modifier = Modifier.fillMaxWidth()) { Text("이미지 배경으로 테스트") }
         Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
             detectTapGestures { position = it; count++ }
         }) {

@@ -18,8 +18,11 @@ import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.LinearLayout
+import kotlin.math.abs
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +49,7 @@ class TapperService : Service() {
 
     private var windowManager: WindowManager? = null
     private var floatingButton: Button? = null
+    private var floatingControls: View? = null
     private var tapJob: Job? = null
     private var pickerView: View? = null
     private var pickerButton: Button? = null
@@ -201,7 +205,7 @@ class TapperService : Service() {
     }
 
     private fun showFloatingButton() {
-        if (floatingButton != null) return
+        if (floatingControls != null) return
 
         val button = Button(this).apply {
             textSize = 12f
@@ -209,7 +213,18 @@ class TapperService : Service() {
             setPadding(28, 16, 28, 16)
             setOnClickListener { togglePauseResume() }
         }
+        val stopButton = Button(this).apply {
+            text = "종료"
+            textSize = 12f
+            setOnClickListener { stopTapper() }
+        }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(button)
+            addView(stopButton)
+        }
         floatingButton = button
+        floatingControls = controls
         updateFloatingButtonAppearance()
 
         val params = WindowManager.LayoutParams(
@@ -219,12 +234,53 @@ class TapperService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
+            gravity = Gravity.TOP or Gravity.START
             x = 24
             y = 120
         }
-
-        windowManager?.addView(button, params)
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        fun enableDrag(view: View) {
+            var downX = 0f
+            var downY = 0f
+            var startX = 0
+            var startY = 0
+            var moved = false
+            view.setOnTouchListener { touched, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        startX = params.x
+                        startY = params.y
+                        moved = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+                        if (moved && _status.value == TapperStatus.PAUSED) {
+                            val bounds = windowManager?.currentWindowMetrics?.bounds
+                            val maxX = ((bounds?.width() ?: controls.width) - controls.width).coerceAtLeast(0)
+                            val maxY = ((bounds?.height() ?: controls.height) - controls.height).coerceAtLeast(0)
+                            params.x = (startX + dx.toInt()).coerceIn(0, maxX)
+                            params.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                            windowManager?.updateViewLayout(controls, params)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved) touched.performClick()
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> true
+                    else -> false
+                }
+            }
+        }
+        enableDrag(button)
+        enableDrag(stopButton)
+        windowManager?.addView(controls, params)
     }
 
     private fun updateFloatingButtonAppearance() {
@@ -239,9 +295,10 @@ class TapperService : Service() {
     }
 
     private fun removeFloatingButton() {
-        floatingButton?.let { view ->
+        floatingControls?.let { view ->
             runCatching { windowManager?.removeView(view) }
         }
+        floatingControls = null
         floatingButton = null
     }
 
@@ -284,7 +341,7 @@ class TapperService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText("상태: $statusText (종료는 앱 메인 화면에서)")
+            .setContentText("상태: $statusText (플로팅 버튼에서 종료 가능)")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(openAppIntent)
             .setOngoing(true)

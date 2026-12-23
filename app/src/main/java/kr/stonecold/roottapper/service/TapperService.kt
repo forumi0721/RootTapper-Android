@@ -22,6 +22,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.TextView
 import kotlin.math.abs
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.toColorInt
@@ -48,7 +49,7 @@ class TapperService : Service() {
     private val rootExecutor = RootTapExecutor()
 
     private var windowManager: WindowManager? = null
-    private var floatingButton: Button? = null
+    private var floatingButton: TextView? = null
     private var floatingControls: View? = null
     private var tapJob: Job? = null
     private var pickerView: View? = null
@@ -207,19 +208,36 @@ class TapperService : Service() {
     private fun showFloatingButton() {
         if (floatingControls != null) return
 
-        val button = Button(this).apply {
-            textSize = 12f
+        fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+        fun control(label: String) = TextView(this).apply {
+            text = label
+            textSize = 14f
             setTextColor(Color.WHITE)
-            setPadding(28, 16, 28, 16)
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setPadding(dp(16), 0, dp(16), 0)
+            isClickable = true
+            isFocusable = true
+        }
+        val button = control("▶  시작").apply {
             setOnClickListener { togglePauseResume() }
         }
-        val stopButton = Button(this).apply {
-            text = "종료"
-            textSize = 12f
+        val stopButton = control("■  종료").apply {
+            setTextColor("#FECACA".toColorInt())
+            contentDescription = "자동 터치 종료"
             setOnClickListener { stopTapper() }
         }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(28).toFloat()
+                setColor("#E6222632".toColorInt())
+                setStroke(dp(1), "#596474".toColorInt())
+            }
+            elevation = dp(8).toFloat()
             addView(button)
             addView(stopButton)
         }
@@ -227,6 +245,7 @@ class TapperService : Service() {
         floatingControls = controls
         updateFloatingButtonAppearance()
 
+        val positionPrefs = getSharedPreferences("floating_position", Context.MODE_PRIVATE)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -235,8 +254,19 @@ class TapperService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 24
-            y = 120
+            x = positionPrefs.getInt("x", 24)
+            y = positionPrefs.getInt("y", 120)
+        }
+        fun clampPosition() {
+            val bounds = windowManager?.currentWindowMetrics?.bounds ?: return
+            params.x = params.x.coerceIn(0, (bounds.width() - controls.width).coerceAtLeast(0))
+            params.y = params.y.coerceIn(0, (bounds.height() - controls.height).coerceAtLeast(0))
+        }
+        controls.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val oldX = params.x
+            val oldY = params.y
+            clampPosition()
+            if (oldX != params.x || oldY != params.y) windowManager?.updateViewLayout(controls, params)
         }
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         fun enableDrag(view: View) {
@@ -260,17 +290,19 @@ class TapperService : Service() {
                         val dy = event.rawY - downY
                         if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
                         if (moved && _status.value == TapperStatus.PAUSED) {
-                            val bounds = windowManager?.currentWindowMetrics?.bounds
-                            val maxX = ((bounds?.width() ?: controls.width) - controls.width).coerceAtLeast(0)
-                            val maxY = ((bounds?.height() ?: controls.height) - controls.height).coerceAtLeast(0)
-                            params.x = (startX + dx.toInt()).coerceIn(0, maxX)
-                            params.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                            params.x = startX + dx.toInt()
+                            params.y = startY + dy.toInt()
+                            clampPosition()
                             windowManager?.updateViewLayout(controls, params)
                         }
                         true
                     }
                     MotionEvent.ACTION_UP -> {
-                        if (!moved) touched.performClick()
+                        if (!moved) {
+                            touched.performClick()
+                        } else if (_status.value == TapperStatus.PAUSED) {
+                            positionPrefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
+                        }
                         true
                     }
                     MotionEvent.ACTION_CANCEL -> true
@@ -286,11 +318,12 @@ class TapperService : Service() {
     private fun updateFloatingButtonAppearance() {
         val button = floatingButton ?: return
         val isPaused = _status.value == TapperStatus.PAUSED
-        button.text = if (isPaused) "재개" else "일시중지"
+        button.text = if (isPaused) "▶  시작" else "Ⅱ  일시정지"
+        button.contentDescription = if (isPaused) "자동 터치 시작" else "자동 터치 일시정지"
         button.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 48f
-            setColor(if (isPaused) "#D97706".toColorInt() else "#DC2626".toColorInt())
+            cornerRadius = 24f * resources.displayMetrics.density
+            setColor(if (isPaused) "#2563EB".toColorInt() else "#B45309".toColorInt())
         }
     }
 

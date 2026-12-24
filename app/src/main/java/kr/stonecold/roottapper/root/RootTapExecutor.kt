@@ -1,11 +1,14 @@
 package kr.stonecold.roottapper.root
 
 import java.io.BufferedWriter
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 
 class RootTapExecutor {
-    private var process: Process? = null
+    @Volatile private var process: Process? = null
     private var writer: BufferedWriter? = null
+    private var reader: BufferedReader? = null
 
     @Synchronized
     fun ensureStarted(): Boolean {
@@ -15,6 +18,7 @@ class RootTapExecutor {
             val proc = ProcessBuilder("su").redirectErrorStream(true).start()
             process = proc
             writer = BufferedWriter(OutputStreamWriter(proc.outputStream))
+            reader = BufferedReader(InputStreamReader(proc.inputStream))
             true
         } catch (_: Exception) {
             close()
@@ -27,31 +31,26 @@ class RootTapExecutor {
         if (!ensureStarted()) return false
         return try {
             writer?.apply {
-                write("input tap $x $y\n")
+                write("input tap $x $y; echo __ROOT_TAPPER_RESULT__\$?\n")
                 flush()
             }
-            true
+            var line: String?
+            do {
+                line = reader?.readLine() ?: return false
+            } while (!line.startsWith("__ROOT_TAPPER_RESULT__"))
+            line == "__ROOT_TAPPER_RESULT__0"
         } catch (_: Exception) {
             close()
             false
         }
     }
 
-    @Synchronized
     fun close() {
-        try {
-            writer?.apply {
-                write("exit\n")
-                flush()
-                close()
-            }
-        } catch (_: Exception) {
-        }
-        writer = null
-        try {
-            process?.destroy()
-        } catch (_: Exception) {
-        }
+        val proc = process
         process = null
+        try {
+            proc?.destroy()
+        } catch (_: Exception) {
+        }
     }
 }

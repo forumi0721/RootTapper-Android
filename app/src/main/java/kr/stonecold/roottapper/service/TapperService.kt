@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -301,7 +302,7 @@ class TapperService : Service() {
                         if (!moved) {
                             touched.performClick()
                         } else if (_status.value == TapperStatus.PAUSED) {
-                            positionPrefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
+                            positionPrefs.edit { putInt("x", params.x); putInt("y", params.y) }
                         }
                         true
                     }

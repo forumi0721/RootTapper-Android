@@ -79,6 +79,7 @@ class TapperService : Service() {
         _errorMessage.value = null
         startForegroundCompat(buildNotification("일시 중지"))
         _status.value = TapperStatus.PAUSED
+        TapperTileService.requestUpdate(this)
         showFloatingButton()
 
         val config = TapConfigRepository(this).config.value
@@ -191,6 +192,7 @@ class TapperService : Service() {
             TapperStatus.IDLE -> TapperStatus.IDLE
         }
         _status.value = next
+        TapperTileService.requestUpdate(this)
         updateFloatingButtonAppearance()
         updateNotification(next.label)
     }
@@ -202,6 +204,7 @@ class TapperService : Service() {
         removeFloatingButton()
         removePicker()
         _status.value = TapperStatus.IDLE
+        TapperTileService.requestUpdate(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

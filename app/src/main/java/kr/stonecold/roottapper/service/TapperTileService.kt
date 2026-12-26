@@ -49,12 +49,10 @@ class TapperTileService : TileService() {
     private fun updateTileState(status: TapperStatus) {
         val tile = qsTile ?: return
         tile.state = if (status == TapperStatus.IDLE) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = when (status) {
-                TapperStatus.IDLE -> "꺼짐"
-                TapperStatus.PAUSED -> "대기 중"
-                TapperStatus.RUNNING -> "실행 중"
-            }
+        tile.subtitle = when (status) {
+            TapperStatus.IDLE -> "꺼짐"
+            TapperStatus.PAUSED -> "대기 중"
+            TapperStatus.RUNNING -> "실행 중"
         }
         tile.updateTile()
     }
@@ -66,7 +64,7 @@ class TapperTileService : TileService() {
                     context.applicationContext,
                     ComponentName(context.applicationContext, TapperTileService::class.java),
                 )
-            }
+            }.onFailure { android.util.Log.w("RootTapper", "Failed to update tile", it) }
         }
     }
 }

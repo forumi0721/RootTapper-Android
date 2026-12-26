@@ -179,8 +179,8 @@ class TapperService : Service() {
     }
 
     private fun removePicker() {
-        pickerButton?.let { runCatching { windowManager?.removeView(it) } }
-        pickerView?.let { runCatching { windowManager?.removeView(it) } }
+        pickerButton?.let { runCatching { windowManager?.removeView(it) }.onFailure { error -> android.util.Log.w("RootTapper", "Failed to remove picker view", error) } }
+        pickerView?.let { runCatching { windowManager?.removeView(it) }.onFailure { error -> android.util.Log.w("RootTapper", "Failed to remove picker view", error) } }
         pickerButton = null
         pickerView = null
     }
@@ -333,7 +333,7 @@ class TapperService : Service() {
 
     private fun removeFloatingButton() {
         floatingControls?.let { view ->
-            runCatching { windowManager?.removeView(view) }
+            runCatching { windowManager?.removeView(view) }.onFailure { error -> android.util.Log.w("RootTapper", "Failed to remove floating controls", error) }
         }
         floatingControls = null
         floatingButton = null

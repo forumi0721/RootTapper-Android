@@ -12,11 +12,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +32,7 @@ import androidx.core.net.toUri
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.stonecold.roottapper.data.TapConfigRepository
+import kr.stonecold.roottapper.model.TapperStatus
 import kr.stonecold.roottapper.service.TapperService
 import kr.stonecold.roottapper.ui.MainScreen
 import kr.stonecold.roottapper.ui.SettingsScreen
@@ -40,8 +47,19 @@ class MainActivity : ComponentActivity() {
     private val showSettingsState = mutableStateOf(false)
     private val imageUri = mutableStateOf<Uri?>(null)
     private val imageConfig = mutableStateOf<TapConfig?>(null)
+    private val pickForTest = mutableStateOf(false)
+    private val testImageUri = mutableStateOf<Uri?>(null)
+    private val showTestState = mutableStateOf(false)
     private val imagePicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        imageUri.value = uri
+        if (pickForTest.value) {
+            pickForTest.value = false
+            if (uri != null) {
+                testImageUri.value = uri
+                showTestState.value = true
+            }
+        } else {
+            imageUri.value = uri
+        }
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -66,18 +84,52 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AndroidTemplateTheme {
+                AppUpdateEffect()
                 val profileState by repository.state.collectAsStateWithLifecycle()
                 val config = profileState.selected.config
                 val status by TapperService.status.collectAsStateWithLifecycle()
                 val errorMessage by TapperService.errorMessage.collectAsStateWithLifecycle()
                 val hasOverlayPermission by hasOverlayPermissionState
                 var showSettings by showSettingsState
-                var showTest by remember { mutableStateOf(false) }
+                var showTest by showTestState
+                var testImg by testImageUri
+                var sawActiveInTest by remember { mutableStateOf(false) }
+                var menuExpanded by remember { mutableStateOf(false) }
+                var showUpdateDialog by remember { mutableStateOf(false) }
 
                 val selectedImage by imageUri
-                BackHandler(enabled = selectedImage == null && (showSettings || showTest)) {
-                    if (showSettings) showSettings = false else showTest = false
+                LaunchedEffect(showTest) {
+                    if (showTest) {
+                        sawActiveInTest = status != TapperStatus.IDLE
+                        if (status == TapperStatus.IDLE && Settings.canDrawOverlays(this@MainActivity)) {
+                            TapperService.start(this@MainActivity)
+                        }
+                    } else {
+                        sawActiveInTest = false
+                    }
                 }
+                LaunchedEffect(showTest, status) {
+                    if (showTest) {
+                        if (status != TapperStatus.IDLE) {
+                            sawActiveInTest = true
+                        } else if (sawActiveInTest) {
+                            showTest = false
+                            testImg = null
+                        }
+                    }
+                }
+                BackHandler(enabled = selectedImage == null && (showSettings || showTest)) {
+                    if (showSettings) {
+                        showSettings = false
+                    } else {
+                        showTest = false
+                        testImg = null
+                    }
+                }
+                AppUpdateMenuDialog(
+                    visible = showUpdateDialog,
+                    onDismiss = { showUpdateDialog = false },
+                )
                 if (selectedImage != null) {
                     ImageTouchScreen(
                         uri = selectedImage!!,
@@ -85,11 +137,34 @@ class MainActivity : ComponentActivity() {
                         onSave = { updated -> repository.updateConfig(updated); imageUri.value = null },
                         onBack = { imageUri.value = null },
                     )
+                } else if (showTest) {
+                    TestScreen(imageUri = testImg)
                 } else Scaffold(
                     topBar = {
                         TopAppBar(
                             title = {
-                                Text(if (showSettings) "좌표 및 간격 설정" else if (showTest) "터치 테스트" else "Root Tapper")
+                                Text(if (showSettings) "좌표 및 간격 설정" else "Root Tapper")
+                            },
+                            actions = {
+                                if (!showSettings) {
+                                    Box {
+                                        TextButton(onClick = { menuExpanded = true }) {
+                                            Text("⋮", style = MaterialTheme.typography.titleLarge)
+                                        }
+                                        DropdownMenu(
+                                            expanded = menuExpanded,
+                                            onDismissRequest = { menuExpanded = false },
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("앱 업데이트") },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    showUpdateDialog = true
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             },
                         )
                     },
@@ -109,16 +184,12 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onPickImage = { updated ->
+                                pickForTest.value = false
                                 imageConfig.value = updated
                                 imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
                             modifier = Modifier.padding(innerPadding),
                         )
-                    } else if (showTest) {
-                        TestScreen(onBack = { showTest = false }, onPickImage = {
-                            imageConfig.value = null
-                            imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }, modifier = Modifier.padding(innerPadding))
                     } else {
                         MainScreen(
                             config = config,
@@ -143,7 +214,14 @@ class MainActivity : ComponentActivity() {
                                 TapperService.stop(this)
                             },
                             onOpenSettings = { showSettings = true },
-                            onOpenTest = { showTest = true },
+                            onOpenTest = {
+                                testImg = null
+                                showTest = true
+                            },
+                            onOpenImageTest = {
+                                pickForTest.value = true
+                                imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
                             modifier = Modifier.padding(innerPadding),
                         )
                     }

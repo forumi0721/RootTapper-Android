@@ -52,6 +52,7 @@ fun MainScreen(
     onStopClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenTest: () -> Unit,
+    onOpenImageTest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isRunningOrPaused = status != TapperStatus.IDLE
@@ -177,6 +178,12 @@ fun MainScreen(
             Icon(painterResource(R.drawable.ic_check), contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("터치 테스트 화면")
+        }
+
+        OutlinedButton(onClick = onOpenImageTest, modifier = Modifier.fillMaxWidth()) {
+            Icon(painterResource(R.drawable.ic_check), contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("이미지 배경 테스트")
         }
 
         Spacer(modifier = Modifier.height(4.dp))
